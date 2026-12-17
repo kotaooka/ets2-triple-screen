@@ -1,0 +1,26 @@
+name: release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Publish the version if it is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n "s/^\$version = '\([0-9.]*\)'.*/\1/p" triple-screen.ps1)
+          test -n "$version"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released"
+            exit 0
+          fi
+          zip="ETS2-Triple-Screen-$version.zip"
+          git archive --format=zip -o "$zip" HEAD "ETS2 Triple Screen.cmd" triple-screen.ps1 README.md README.ja.md LICENSE
+          gh release create "v$version" "$zip" --target "$GITHUB_SHA" --title "ETS2 Triple Screen $version" --notes-file "docs/releases/$version.md"
