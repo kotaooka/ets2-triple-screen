@@ -1,4 +1,30 @@
-﻿param([string]$Then, [string]$Process = 'eurotrucks2', [string]$Folder, [int]$WaitSeconds = 600, [int]$SettleSeconds = 30, [int]$GoneSeconds = 5)
+﻿param([string]$Then, [string]$Process = 'eurotrucks2', [string]$Folder, [int]$WaitSeconds = 600, [int]$SettleSeconds = 30, [int]$GoneSeconds = 5, [string]$Language = (Get-UICulture).Name)
+$version = '1.0.0'
+$texts = if ($Language -like 'ja*') {
+  @{
+    NoConfig = 'ETS2 の設定ファイル（config.cfg）がありません。ETS2 を一度起動してから、もう一度試してください。'
+    Fullscreen = 'ETS2 の設定で、フルスクリーンをオフにしてください。'
+    Resolution = 'ETS2 の解像度（{0}）を、全画面の合計（{1}）にしてください。'
+    NotMoved = 'ウィンドウの位置は変えません。'
+    Waiting = 'ETS2 の起動を待っています。'
+    Exited = 'ETS2 が終了しました。'
+    MoveFailed = 'ETS2 のウィンドウを動かせませんでした。'
+    Done = 'ETS2 を全画面（{0}）に合わせました。'
+    NotFound = 'ETS2 のウィンドウが見つかりませんでした。'
+  }
+} else {
+  @{
+    NoConfig = 'The ETS2 settings file (config.cfg) was not found. Start ETS2 once, then try again.'
+    Fullscreen = 'Turn off Fullscreen in the ETS2 graphics options.'
+    Resolution = 'Set the ETS2 resolution ({0}) to the total size of all your screens ({1}).'
+    NotMoved = 'The window was not moved.'
+    Waiting = 'Waiting for ETS2 to start.'
+    Exited = 'ETS2 has closed.'
+    MoveFailed = 'The ETS2 window could not be moved.'
+    Done = 'ETS2 now covers all screens ({0}).'
+    NotFound = 'The ETS2 window was not found.'
+  }
+}
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
@@ -12,30 +38,31 @@ public static class Win {
 }
 '@
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
+"ETS2 Triple Screen $version"
 [void][Win]::SetProcessDpiAwarenessContext([IntPtr](-4))
 $x, $y, $w, $h = 76, 77, 78, 79 | ForEach-Object { [Win]::GetSystemMetrics($_) }
 if (-not $Folder) { $Folder = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Euro Truck Simulator 2' }
 $config = Join-Path $Folder 'config.cfg'
 if (-not (Test-Path -LiteralPath $config)) {
-  'ETS2 の設定ファイル（config.cfg）がありません。ETS2 を一度起動してから、もう一度試してください。'
+  $texts.NoConfig
   exit 1
 }
 $settings = @{}
 foreach ($line in Get-Content -LiteralPath $config) {
   if ($line -match '^uset (r_\w+) "([^"]*)"') { $settings[$Matches[1]] = $Matches[2] }
 }
-$problem = if ($settings.r_fullscreen -ne '0') { 'ETS2 の設定で、フルスクリーンをオフにしてください。' }
+$problem = if ($settings.r_fullscreen -ne '0') { $texts.Fullscreen }
 elseif ("$($settings.r_mode_width)x$($settings.r_mode_height)" -ne "${w}x${h}") {
-  "ETS2 の解像度（$($settings.r_mode_width)x$($settings.r_mode_height)）を、全画面の合計（${w}x${h}）にしてください。"
+  $texts.Resolution -f "$($settings.r_mode_width)x$($settings.r_mode_height)", "${w}x${h}"
 }
 
 if (-not (Get-Process $Process -ErrorAction SilentlyContinue)) {
   if ($Then) { Start-Process -FilePath $Then } else { Start-Process 'steam://rungameid/227300' }
-  'ETS2 の起動を待っています。'
+  $texts.Waiting
 }
 if ($problem) {
   $problem
-  'ウィンドウの位置は変えません。'
+  $texts.NotMoved
   exit 1
 }
 
@@ -48,7 +75,7 @@ while ((Get-Date) -lt $deadline) {
   if ($game) {
     $lastSeen = Get-Date
   } elseif ($lastSeen -and ((Get-Date) - $lastSeen).TotalSeconds -ge $GoneSeconds) {
-    'ETS2 が終了しました。'
+    $texts.Exited
     exit
   }
   $window = ($game | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
@@ -58,17 +85,17 @@ while ((Get-Date) -lt $deadline) {
     if (-not $placed) {
       $settled = $null
       if (-not [Win]::SetWindowPos($window, [IntPtr]::Zero, $x, $y, $w, $h, $noZOrder -bor $noActivate)) {
-        'ETS2 のウィンドウを動かせませんでした。'
+        $texts.MoveFailed
         exit 1
       }
     } elseif (-not $settled) {
       $settled = Get-Date
     } elseif (((Get-Date) - $settled).TotalSeconds -ge $SettleSeconds) {
-      "ETS2 を全画面（${w}x${h}）に合わせました。"
+      $texts.Done -f "${w}x${h}"
       exit
     }
   }
   Start-Sleep -Milliseconds 500
 }
-'ETS2 のウィンドウが見つかりませんでした。'
+$texts.NotFound
 exit 1
