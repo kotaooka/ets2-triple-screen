@@ -1,4 +1,4 @@
-﻿param([string]$Then, [string]$Process = 'eurotrucks2', [string]$Folder, [int]$WaitSeconds = 600, [int]$SettleSeconds = 30)
+﻿param([string]$Then, [string]$Process = 'eurotrucks2', [string]$Folder, [int]$WaitSeconds = 600, [int]$SettleSeconds = 30, [int]$GoneSeconds = 5)
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
@@ -42,8 +42,16 @@ if ($problem) {
 $noZOrder, $noActivate = 0x4, 0x10
 $deadline = (Get-Date).AddSeconds($WaitSeconds)
 $settled = $null
+$lastSeen = $null
 while ((Get-Date) -lt $deadline) {
-  $window = (Get-Process $Process -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
+  $game = Get-Process $Process -ErrorAction SilentlyContinue
+  if ($game) {
+    $lastSeen = Get-Date
+  } elseif ($lastSeen -and ((Get-Date) - $lastSeen).TotalSeconds -ge $GoneSeconds) {
+    'ETS2 が終了しました。'
+    exit
+  }
+  $window = ($game | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
   $rect = New-Object Win+Rect
   if ($window -and -not [Win]::IsIconic($window) -and [Win]::GetWindowRect($window, [ref]$rect) -and $rect.Right - $rect.Left -ge 1000) {
     $placed = $rect.Left -eq $x -and $rect.Top -eq $y -and $rect.Right - $rect.Left -eq $w -and $rect.Bottom - $rect.Top -eq $h
